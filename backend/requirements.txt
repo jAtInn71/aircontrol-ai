@@ -1,0 +1,14 @@
+fastapi>=0.115,<1
+uvicorn[standard]>=0.30,<1
+sqlalchemy>=2.0,<3
+psycopg[binary]>=3.2,<4
+pydantic-settings>=2.4,<3
+# 0.10.21 ships the hand model inside the package, so no separate model download.
+# It also installs OpenCV (opencv-contrib-python).
+mediapipe==0.10.21
+numpy<2
+pytest>=8,<9
+httpx>=0.27,<1
+# macOS camera permission prompt
+pyobjc-framework-AVFoundation; sys_platform == "darwin"
+pyobjc-framework-Quartz; sys_platform == "darwin"
