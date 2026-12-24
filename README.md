@@ -65,3 +65,7 @@ cd backend && .venv/bin/python -m pytest
 ```
 
 To run without a webcam, set `AIRCONTROL_VIDEO_SOURCE=/path/to/video` before starting.
+
+## License
+
+[MIT](LICENSE)
