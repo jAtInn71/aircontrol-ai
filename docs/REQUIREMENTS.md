@@ -7,7 +7,8 @@ signs into text and speech. Everything runs on the user's own computer.
 ## Version 1: gesture web app (built)
 - Live webcam picture with 21 landmarks per hand, up to two hands (the first one controls)
 - Gestures: pinch, fist, open palm, point, two fingers
-- Actions: change volume (pinch), mute or unmute
+- Actions: change volume (pinch), change brightness of the Mac's own screen (two fingers up or down), mute or unmute (fist)
+- Levels start from the current value, glide, and ignore the movement of letting go
 - Choose the action for each gesture, the minimum confidence and the camera
 - Activity history and gesture counts in PostgreSQL
 - Computer control is off until switched on; "Stop everything" turns off control and camera
@@ -29,10 +30,16 @@ signs into text and speech. Everything runs on the user's own computer.
 - Text box with copy and speech, and optional typing into other apps
 - Hand measurements are stored; pictures and signed text are not
 
+## Version 5: words and sentences (built)
+- Word signs with movement, one or two hands, placed relative to the face; any sign language
+- Taught by the user: 5 examples, recognised from 3; corrections become new examples
+- Signed words become a simple English sentence with speech and a conversation box
+- Works word by word (hands down in between), not on continuous signing
+
 ## Next versions
-1. Media keys and brightness
+1. Media keys
 2. Voice commands
-3. ISL: its letters mostly need two hands, so two-hand recognition comes first; then whole signs
+3. ISL vocabulary recorded with Deaf signers, tested with people the app has not seen; continuous signing
 4. Windows adapter
 5. Desktop app window and installers
 

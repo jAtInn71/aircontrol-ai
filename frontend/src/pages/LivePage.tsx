@@ -1,25 +1,29 @@
 import { useEffect, useState } from 'react';
-import { ACTIONS, call, GESTURES, MOUSE_GESTURES, type Live } from '../api';
+import { ACTIONS, call, GESTURES, LEVEL_ACTIONS, LEVEL_GESTURES, MOUSE_GESTURES, useMode, type Live, type Settings } from '../api';
+import { Camera, Meter, Panel, Segmented } from '../ui';
+
+type Levels = { volume: number | null; muted: boolean; brightness: number | null };
 
 export default function LivePage({ live }: { live: Live | null }) {
     const [error, setError] = useState('');
-    const [volume, setVolume] = useState<{ level: number | null; muted: boolean } | null>(null);
-    const status = live?.status ?? 'stopped';
-    const running = status === 'running';
-    const active = running || status === 'starting';
+    const [levels, setLevels] = useState<Levels | null>(null);
+    const [mappings, setMappings] = useState<Record<string, string>>({});
     const actionAt = live?.last_action?.at;
 
     useEffect(() => {
-        call<{ level: number | null; muted: boolean }>('/volume')
-            .then(setVolume)
-            .catch(() => setVolume(null));
+        if (live) call<Settings>('/settings').then((s) => setMappings(s.mappings)).catch(() => {});
+    }, [live === null]);
+
+    // Levels change many times a second while adjusting, so read them once it pauses.
+    useEffect(() => {
+        const timer = setTimeout(() => {
+            call<Levels>('/levels').then(setLevels).catch(() => setLevels(null));
+        }, 250);
+        return () => clearTimeout(timer);
     }, [actionAt, live === null]);
 
-    // The Sign page has its own mode; coming back here returns to Media.
-    const signMode = live?.mode === 'sign';
-    useEffect(() => {
-        if (signMode) call('/mode', 'POST', { mode: 'media' }).catch(() => {});
-    }, [signMode]);
+    // The Sign page has its own modes; coming back here returns to Media.
+    useMode(live?.mode, 'media', ['media', 'mouse']);
 
     const send = (path: string, body?: unknown) => {
         setError('');
@@ -29,124 +33,100 @@ export default function LivePage({ live }: { live: Live | null }) {
     const mouse = live?.mode === 'mouse';
     const gestures = mouse ? MOUSE_GESTURES : GESTURES;
     const shown = live?.gesture ? gestures[live.gesture] : null;
-    const problem = error || live?.error;
+    const control = live?.control_enabled ?? false;
 
     return (
-        <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
-            <section>
-                <div role="group" aria-label="Mode" className="border-line bg-panel mb-4 inline-flex rounded-lg border p-1">
-                    {(['media', 'mouse'] as const).map((mode) => (
-                        <button
-                            key={mode}
-                            disabled={!live}
-                            aria-pressed={live?.mode === mode}
-                            className="aria-pressed:bg-ink text-soft cursor-pointer rounded-md px-4 py-1.5 font-medium aria-pressed:text-white"
-                            onClick={() => live?.mode !== mode && send('/mode', { mode })}
-                        >
-                            {mode === 'media' ? 'Media' : 'Mouse'}
-                        </button>
-                    ))}
-                </div>
-                {running && (
-                    <div
-                        className={`mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg px-4 py-3 ${
-                            live?.control_enabled ? 'bg-emerald-100 text-emerald-950' : 'bg-amber-100 text-amber-950'
-                        }`}
-                    >
-                        <p role="status" className="min-w-0 flex-1 basis-56">
-                            <strong className="block">Computer control is {live?.control_enabled ? 'ON' : 'OFF'}</strong>
-                            {!live?.control_enabled
-                                ? 'Practice only: gestures are recognised but change nothing.'
+        <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_20rem]">
+            <div className="space-y-4">
+                    <Segmented
+                        label="Mode"
+                        options={[
+                            ['media', 'Media'],
+                            ['mouse', 'Mouse']
+                        ]}
+                        value={live?.mode}
+                        disabled={!live}
+                        onChange={(mode) => send('/mode', { mode })}
+                    />
+                <Camera live={live} error={error}>
+                    <div className="min-w-0 flex-1" role="status">
+                        <p className="flex items-center gap-2 font-medium">
+                            <span className={`size-2 rounded-full ${control ? 'bg-emerald-400' : 'bg-amber-300'}`} />
+                            Computer control is {control ? 'on' : 'off'}
+                        </p>
+                        <p className="text-sm text-white/70">
+                            {!control
+                                ? 'Practice only: gestures change nothing.'
                                 : mouse
                                   ? 'Your hand moves the mouse. Lower your hand to pause.'
-                                  : 'Your gestures now do what you chose in Settings.'}
+                                  : 'Your gestures do what you chose in Settings.'}
                         </p>
-                        <button
-                            className={`btn ${live?.control_enabled ? 'bg-panel text-ink' : 'bg-accent text-white'}`}
-                            onClick={() => send('/control', { enabled: !live?.control_enabled })}
-                        >
-                            {live?.control_enabled ? 'Turn control off' : 'Turn control on'}
-                        </button>
                     </div>
-                )}
-                <div className="grid aspect-[4/3] place-items-center overflow-hidden rounded-lg bg-[#101713] text-white">
-                    {running ? (
-                        <img src="/api/stream" alt="Live camera with hand tracking" className="size-full object-contain" />
-                    ) : (
-                        <p className="max-w-sm px-6 text-center text-white/80">
-                            {status === 'starting'
-                                ? 'Starting the camera. Your Mac may ask for permission.'
-                                : 'The camera is off. The picture is processed on this computer and never saved.'}
-                        </p>
-                    )}
-                </div>
-                {problem && (
-                    <p role="alert" className="text-stop mt-3 rounded-md bg-red-50 px-4 py-3">
-                        {problem}
-                    </p>
-                )}
-                <div className="mt-4 flex flex-wrap gap-3">
-                    {active ? (
-                        <button className="btn bg-stop text-white" onClick={() => send('/camera/stop')}>
-                            Stop everything
-                        </button>
-                    ) : (
-                        <button className="btn bg-accent text-white" disabled={!live} onClick={() => send('/camera/start')}>
-                            Start camera
-                        </button>
-                    )}
-                </div>
-            </section>
+                    <button
+                        type="button"
+                        className={`cursor-pointer rounded-lg px-4 py-2 text-sm font-medium ${
+                            control ? 'bg-white/15 hover:bg-white/25' : 'bg-emerald-400 text-emerald-950 hover:bg-emerald-300'
+                        }`}
+                        onClick={() => send('/control', { enabled: !control })}
+                    >
+                        {control ? 'Turn off' : 'Turn control on'}
+                    </button>
+                </Camera>
+            </div>
 
-            <aside className="space-y-6">
-                <div>
-                    <h2 className="text-soft text-sm">Gesture</h2>
-                    <p className="text-3xl font-semibold">{shown?.label ?? 'None'}</p>
+            <div className="space-y-5">
+                <Panel title="Recognised gesture">
+                    <p className="text-3xl font-semibold tracking-tight">{shown?.label ?? 'None'}</p>
                     <p className="text-soft mt-1 text-sm tabular-nums">
                         {shown ? `${Math.round(live!.confidence * 100)}% confidence` : 'Show one hand to the camera'}
                     </p>
-                </div>
-                {!mouse && (
-                    <div>
-                        <h2 className="text-soft text-sm">Pinch distance</h2>
-                        <div className="bg-line mt-2 h-2.5 overflow-hidden rounded-full">
-                            <div className="bg-accent h-full" style={{ width: `${live?.pinch ?? 0}%` }} />
+                    {!mouse && (
+                        <div className="mt-4">
+                            <p className="text-soft mb-1.5 flex justify-between text-sm tabular-nums">
+                                Pinch distance <span>{live?.pinch ?? 0}%</span>
+                            </p>
+                            <Meter label="Pinch distance" value={live?.pinch ?? 0} />
                         </div>
-                    </div>
-                )}
-                <dl className="border-line divide-line divide-y border-y tabular-nums">
-                    {[
-                        ['Hands seen', live?.hands ?? 0],
-                        ['Frames per second', live?.fps ?? 0],
-                        [
-                            'Computer volume',
-                            volume?.level == null ? 'Not available' : `${volume.level}%${volume.muted ? ' (muted)' : ''}`
-                        ],
-                        [
-                            'Last action',
-                            live?.last_action
-                                ? [ACTIONS[live.last_action.name], live.last_action.detail].filter(Boolean).join(': ')
-                                : 'None yet'
-                        ]
-                    ].map(([name, value]) => (
-                        <div key={name} className="flex justify-between gap-4 py-2.5">
-                            <dt className="text-soft">{name}</dt>
-                            <dd className="text-right">{value}</dd>
-                        </div>
-                    ))}
-                </dl>
-                <div>
-                    <h2 className="font-semibold">Gestures to try</h2>
-                    <ul className="mt-2 space-y-2 text-sm">
+                    )}
+                    <dl className="border-line divide-line mt-4 divide-y border-t text-sm tabular-nums">
+                        {[
+                            ['Hands seen', live?.hands ?? 0],
+                            [
+                                'Computer volume',
+                                levels?.volume == null ? 'Not available' : `${levels.volume}%${levels.muted ? ' (muted)' : ''}`
+                            ],
+                            ['Screen brightness', levels?.brightness == null ? 'Not available' : `${levels.brightness}%`],
+                            [
+                                'Last action',
+                                live?.last_action
+                                    ? [ACTIONS[live.last_action.name], live.last_action.detail].filter(Boolean).join(': ')
+                                    : 'None yet'
+                            ]
+                        ].map(([name, value]) => (
+                            <div key={name} className="flex justify-between gap-4 py-2 last:pb-0">
+                                <dt className="text-soft">{name}</dt>
+                                <dd className="text-right font-medium">{value}</dd>
+                            </div>
+                        ))}
+                    </dl>
+                </Panel>
+                <Panel title={mouse ? 'Mouse gestures' : 'Media gestures'}>
+                    <ul className="space-y-3 text-sm">
                         {Object.entries(gestures).map(([key, g]) => (
-                            <li key={key}>
-                                <span className="font-medium">{g.label}</span>
-                                <span className="text-soft block">{g.how}</span>
+                            <li key={key} className={live?.gesture === key ? 'text-accent' : ''}>
+                                <span className="flex justify-between gap-3 font-medium">
+                                    {g.label}
+                                    {!mouse && mappings[key] && mappings[key] !== 'none' && <span>{ACTIONS[mappings[key]]}</span>}
+                                </span>
+                                <span className="text-soft block">
+                                    {g.how}
+                                    {!mouse && LEVEL_ACTIONS.includes(mappings[key]) && `. ${LEVEL_GESTURES[key]}`}
+                                </span>
                             </li>
                         ))}
                     </ul>
-                </div>
-            </aside>
+                </Panel>
+            </div>
         </div>
     );
 }

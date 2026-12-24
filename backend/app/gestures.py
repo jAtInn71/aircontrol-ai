@@ -6,13 +6,16 @@ from math import dist
 Point = tuple[float, float]
 
 GESTURES = ("pinch", "fist", "open_palm", "point", "two_fingers")
-ACTIONS = ("none", "volume", "mute_toggle")
+ACTIONS = ("none", "volume", "brightness", "mute_toggle")
+# Volume and brightness need a gesture that can say "how much".
+LEVEL_ACTIONS = ("volume", "brightness")
+LEVEL_GESTURES = ("pinch", "two_fingers")
 DEFAULT_MAPPINGS = {
     "pinch": "volume",
     "fist": "mute_toggle",
     "open_palm": "none",
     "point": "none",
-    "two_fingers": "none",
+    "two_fingers": "brightness",
 }
 
 WRIST, THUMB_TIP, INDEX_MCP, INDEX_TIP, MIDDLE_MCP, MIDDLE_TIP = 0, 4, 5, 8, 9, 12

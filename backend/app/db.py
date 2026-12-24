@@ -49,6 +49,16 @@ class SignTake(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
+class WordExample(Base):
+    """One example of a word sign, as movement numbers (no pictures)."""
+
+    __tablename__ = "word_examples"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    word: Mapped[str] = mapped_column(String(40), index=True)
+    sequence: Mapped[list] = mapped_column(JSON)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
 class ActivityLog(Base):
     __tablename__ = "activity_logs"
     id: Mapped[int] = mapped_column(primary_key=True)

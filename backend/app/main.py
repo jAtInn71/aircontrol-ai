@@ -16,34 +16,39 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from . import actions, db
 from .calibration import STEPS, CalibrationError, calibrate
 from .engine import Engine
-from .gestures import DEFAULT_PROFILE, Profile
+from .gestures import DEFAULT_PROFILE, Profile, LEVEL_ACTIONS, LEVEL_GESTURES
+from .sentences import make_sentence
 from .signs import TAUGHT, SignModel, evaluate
+from .words import MAX_EXAMPLES, WordModel
 
 log = logging.getLogger("aircontrol")
 ALLOWED_ORIGINS = {"http://localhost:5173", "http://127.0.0.1:5173"}
 
-events: queue.Queue[tuple[str, str, str] | None] = queue.Queue(maxsize=500)
+# Rows waiting to be saved, so the camera never waits for the database.
+events: queue.Queue[db.Base | None] = queue.Queue(maxsize=500)
 
 
-def record(kind: str, name: str, detail: str) -> None:
+def save_later(row: db.Base) -> None:
     try:
-        events.put_nowait((kind, name, detail))
+        events.put_nowait(row)
     except queue.Full:
-        log.warning("Activity log is full, dropping an entry")
+        log.warning("Too much waiting to be saved, dropping an entry")
 
 
 def write_events() -> None:
-    while (item := events.get()) is not None:
-        kind, name, detail = item
+    while (row := events.get()) is not None:
         try:
             with Session(db.engine) as s:
-                s.add(db.ActivityLog(kind=kind, name=name, detail=detail))
+                s.add(row)
                 s.commit()
         except Exception as exc:
-            log.warning("Could not save activity: %s", exc)
+            log.warning("Could not save: %s", exc)
 
 
-engine = Engine(record)
+engine = Engine(
+    lambda kind, name, detail: save_later(db.ActivityLog(kind=kind, name=name, detail=detail)),
+    lambda word, sequence: save_later(db.WordExample(word=word, sequence=sequence)),
+)
 
 
 KEEP_TAKES = 3  # newest recordings kept for each letter
@@ -69,10 +74,17 @@ def load_settings() -> None:
         load_signs(s)
 
 
+def load_words() -> None:
+    with Session(db.engine) as s:
+        rows = s.scalars(select(db.WordExample).order_by(db.WordExample.id))
+        engine.words = WordModel([(r.word, r.sequence) for r in rows])
+
+
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     try:
         await asyncio.to_thread(load_settings)
+        await asyncio.to_thread(load_words)
     except OperationalError:
         log.error("Database is not reachable. Run: docker compose up -d")
     writer = threading.Thread(target=write_events, daemon=True)
@@ -149,7 +161,7 @@ def control(body: Control):
 
 
 class Mode(BaseModel):
-    mode: Literal["media", "mouse", "sign"]
+    mode: Literal["media", "mouse", "sign", "words"]
 
 
 @app.post("/api/mode")
@@ -224,6 +236,69 @@ def forget_sign(sign: str = Depends(known_sign), s: Session = Depends(session)):
     return get_signs(s)
 
 
+class Word(BaseModel):
+    word: str = Field(min_length=1, max_length=40)
+
+    def clean(self) -> str:
+        word = " ".join(self.word.lower().split())
+        if not word:
+            raise HTTPException(422, "Type a word first.")
+        return word
+
+
+@app.get("/api/words")
+def get_words():
+    with engine.words_lock:
+        return {"examples": engine.words.counts(), **engine.words.evaluate()}
+
+
+@app.post("/api/words/teach")
+def teach_word(body: Word):
+    snapshot = engine.snapshot()
+    if snapshot["status"] != "running" or snapshot["mode"] != "words":
+        raise HTTPException(409, "Start the camera first.")
+    word = body.clean()
+    if engine.words.words.count(word) >= MAX_EXAMPLES:
+        raise HTTPException(409, f"\"{word}\" already has {MAX_EXAMPLES} examples. Forget it to start again.")
+    engine.teach_word(word)
+    return {"ok": True}
+
+
+@app.post("/api/words/teach/stop")
+def stop_teaching():
+    engine.teaching = None
+    return {"ok": True}
+
+
+class Confirm(Word):
+    id: int
+
+
+@app.post("/api/words/confirm")
+def confirm_word(body: Confirm):
+    if not engine.confirm_word(body.id, body.clean()):
+        raise HTTPException(409, "That sign is no longer available. Sign it again.")
+    return get_words()
+
+
+@app.post("/api/words/forget")
+def forget_word(body: Word, s: Session = Depends(session)):
+    word = body.clean()
+    s.execute(delete(db.WordExample).where(db.WordExample.word == word))
+    s.commit()
+    engine.forget_word(word)
+    return get_words()
+
+
+class Words(BaseModel):
+    words: list[str] = Field(max_length=50)
+
+
+@app.post("/api/sentence")
+def sentence(body: Words):
+    return {"text": make_sentence(body.words)}
+
+
 @app.post("/api/calibration/finish")
 def finish_calibration(s: Session = Depends(session)):
     try:
@@ -250,13 +325,17 @@ def reset_calibration(s: Session = Depends(session)):
     return {"ok": True}
 
 
-@app.get("/api/volume")
-def volume():
+@app.get("/api/levels")
+def levels():
     try:
         level, muted = actions.get_volume()
     except Exception as exc:
         raise HTTPException(503, str(exc))
-    return {"level": level, "muted": muted}
+    try:
+        brightness = actions.get_brightness()
+    except Exception:
+        brightness = None  # no built-in screen, for example with the lid closed
+    return {"volume": level, "muted": muted, "brightness": brightness}
 
 
 @app.get("/api/stream")
@@ -294,7 +373,7 @@ async def live(ws: WebSocket):
 
 
 Gesture = Literal["pinch", "fist", "open_palm", "point", "two_fingers"]
-Action = Literal["none", "volume", "mute_toggle"]
+Action = Literal["none", "volume", "brightness", "mute_toggle"]
 
 
 class SettingsBody(BaseModel):
@@ -324,8 +403,8 @@ def get_settings(s: Session = Depends(session)):
 @app.put("/api/settings")
 def put_settings(body: SettingsBody, s: Session = Depends(session)):
     for gesture, action in body.mappings.items():
-        if action == "volume" and gesture != "pinch":
-            raise HTTPException(422, "Only the pinch gesture can control volume.")
+        if action in LEVEL_ACTIONS and gesture not in LEVEL_GESTURES:
+            raise HTTPException(422, "Only pinch and two fingers can change volume or brightness.")
     read_settings(s)  # makes sure the rows exist
     row = s.get(db.SystemSettings, 1)
     row.camera_index = body.camera_index

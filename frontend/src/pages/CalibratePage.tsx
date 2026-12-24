@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { call, type Live } from '../api';
+import { Button, Camera, Notice, Panel } from '../ui';
 
 const STEPS = [
     { key: 'open_palm', label: 'Open palm', how: 'Straighten all five fingers and spread them a little.' },
@@ -87,6 +88,14 @@ export default function CalibratePage({ live }: { live: Live | null }) {
         setRedo([]);
     };
 
+    // Stopping the camera also ends a countdown.
+    useEffect(() => {
+        if (!running) {
+            run.current++;
+            setPhase(null);
+        }
+    }, [running]);
+
     const reset = () => {
         if (!confirm('Go back to the standard settings? Your calibration will be deleted.')) return;
         call('/calibration', 'DELETE')
@@ -101,112 +110,97 @@ export default function CalibratePage({ live }: { live: Live | null }) {
     const redoNames = STEPS.filter((s) => redo.includes(s.key));
 
     return (
-        <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
-            <section>
-                <div className="relative grid aspect-[4/3] place-items-center overflow-hidden rounded-lg bg-[#101713] text-white">
-                    {running ? (
-                        <img src="/api/stream" alt="Live camera with hand tracking" className="size-full object-contain" />
-                    ) : (
-                        <p className="px-6 text-center text-white/80">
-                            {live?.status === 'starting' ? 'Starting the camera.' : 'Start the camera to calibrate.'}
-                        </p>
-                    )}
-                    {phase && step && (
-                        <div role="status" className="absolute inset-x-0 bottom-0 flex items-center gap-4 bg-black/75 px-5 py-4">
-                            <div className="flex-1">
-                                <p className="text-sm text-white/75">
+        <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_20rem]">
+            <div className="space-y-4">
+                <Camera live={live} error={error}>
+                    {phase && step ? (
+                        <>
+                            <div role="status" className="flex-1">
+                                <p className="text-sm text-white/70">
                                     Step {phase.step} of {phase.total}
                                 </p>
                                 <p className="text-2xl font-semibold">{step.label}</p>
-                                <p>{step.how}</p>
+                                <p className="text-sm">{step.how}</p>
                             </div>
                             <p className="text-right text-3xl font-semibold tabular-nums">
-                                {phase.seconds || <span className="text-xl">Recording, hold still</span>}
+                                {phase.seconds || <span className="text-base">Hold still</span>}
                             </p>
-                        </div>
-                    )}
-                </div>
-
-                <div aria-live="polite">
-                    {error && <p className="text-stop mt-3 rounded-md bg-red-50 px-4 py-3">{error}</p>}
-                    {message && <p className="mt-3 rounded-md bg-emerald-100 px-4 py-3 text-emerald-950">{message}</p>}
-                </div>
-
-                <div className="mt-4 flex flex-wrap gap-3">
-                    {phase ? (
-                        <button className="btn border-line bg-panel border" onClick={cancel}>
-                            Cancel
-                        </button>
-                    ) : !running ? (
-                        <button
-                            className="btn bg-accent text-white"
-                            disabled={!live || live.status === 'starting'}
-                            onClick={() => {
-                                setError('');
-                                call('/camera/start', 'POST').catch((e: Error) => setError(e.message));
-                            }}
-                        >
-                            Start camera
-                        </button>
-                    ) : (
-                        <>
-                            {redoNames.length > 0 && (
-                                <button className="btn bg-accent text-white" onClick={() => start(redoNames.map((s) => s.key))}>
-                                    Record again: {redoNames.map((s) => s.label).join(', ')}
-                                </button>
-                            )}
-                            <button
-                                className={`btn ${redoNames.length ? 'border-line bg-panel border' : 'bg-accent text-white'}`}
-                                onClick={() => start(STEPS.map((s) => s.key))}
-                            >
-                                {redoNames.length ? 'Start over' : saved ? 'Calibrate again' : 'Start calibration'}
-                            </button>
                         </>
+                    ) : (
+                        <p className="text-sm text-white/70">Sit where you normally sit, with your whole hand in the picture.</p>
                     )}
-                </div>
-                {live?.error && <p className="text-stop mt-3">{live.error}</p>}
-            </section>
-
-            <aside className="space-y-6">
-                <div>
-                    <h2 className="text-xl font-semibold">Teach the app your hand</h2>
-                    <p className="text-soft mt-2">
-                        Hold five hand shapes, about half a minute in total. Use the hand and the seat you normally use.
-                        Only finger measurements are saved, never pictures.
-                    </p>
-                </div>
-                {saved ? (
-                    <div>
-                        <h2 className="font-semibold">Recognised correctly</h2>
-                        <table className="border-line mt-2 w-full border-y tabular-nums">
-                            <thead className="text-soft text-sm">
-                                <tr>
-                                    <th className="py-2 text-left font-normal">Hand shape</th>
-                                    <th className="text-right font-normal">Before</th>
-                                    <th className="text-right font-normal">Now</th>
-                                </tr>
-                            </thead>
-                            <tbody className="divide-line divide-y">
-                                {STEPS.map((s) => (
-                                    <tr key={s.key}>
-                                        <td className="py-2">{s.label}</td>
-                                        <td className="text-soft text-right">{percent(saved.before[s.key])}</td>
-                                        <td className="text-right font-semibold">{percent(saved.after[s.key])}</td>
-                                    </tr>
-                                ))}
-                            </tbody>
-                        </table>
-                        <p className="text-soft mt-2 text-sm">
-                            Measured on the second half of your recording from {new Date(saved.at).toLocaleString()}.
-                        </p>
-                        <button className="text-stop mt-3 cursor-pointer underline" disabled={!!phase} onClick={reset}>
-                            Use standard settings
-                        </button>
+                </Camera>
+                {message && <Notice tone="ok">{message}</Notice>}
+                {running && (
+                    <div className="flex flex-wrap gap-2">
+                        {phase ? (
+                            <Button onClick={cancel}>Cancel</Button>
+                        ) : (
+                            <>
+                                {redoNames.length > 0 && (
+                                    <Button kind="primary" onClick={() => start(redoNames.map((s) => s.key))}>
+                                        Record again: {redoNames.map((s) => s.label).join(', ')}
+                                    </Button>
+                                )}
+                                <Button
+                                    kind={redoNames.length ? 'secondary' : 'primary'}
+                                    onClick={() => start(STEPS.map((s) => s.key))}
+                                >
+                                    {redoNames.length ? 'Start over' : saved ? 'Calibrate again' : 'Start calibration'}
+                                </Button>
+                            </>
+                        )}
                     </div>
-                ) : (
-                    <p className="text-soft">Not calibrated yet. The standard settings are in use.</p>
                 )}
-            </aside>
+            </div>
+
+            <div className="space-y-5">
+                <Panel
+                    title="Teach the app your hand"
+                    note="Five hand shapes, about half a minute in total. Only finger measurements are saved, never pictures."
+                >
+                    <ol className="space-y-3 text-sm">
+                        {STEPS.map((s) => (
+                            <li key={s.key} className={phase?.key === s.key ? 'text-accent' : ''}>
+                                <span className="font-medium">{s.label}</span>
+                                <span className="text-soft block">{s.how}</span>
+                            </li>
+                        ))}
+                    </ol>
+                </Panel>
+                <Panel title="Recognised correctly">
+                    {saved ? (
+                        <>
+                            <table className="w-full text-sm tabular-nums">
+                                <thead className="text-soft">
+                                    <tr>
+                                        <th className="pb-2 text-left font-normal">Hand shape</th>
+                                        <th className="pb-2 text-right font-normal">Before</th>
+                                        <th className="pb-2 text-right font-normal">Now</th>
+                                    </tr>
+                                </thead>
+                                <tbody className="divide-line border-line divide-y border-y">
+                                    {STEPS.map((s) => (
+                                        <tr key={s.key}>
+                                            <td className="py-2">{s.label}</td>
+                                            <td className="text-soft text-right">{percent(saved.before[s.key])}</td>
+                                            <td className="text-right font-semibold">{percent(saved.after[s.key])}</td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                            <p className="text-soft mt-3 text-sm">
+                                Measured on the second half of your recording from {new Date(saved.at).toLocaleString()}.
+                            </p>
+                            <Button kind="delete" className="mt-2 -ml-3.5" disabled={!!phase} onClick={reset}>
+                                Use standard settings
+                            </Button>
+                        </>
+                    ) : (
+                        <p className="text-soft text-sm">Not calibrated yet. The standard settings are in use.</p>
+                    )}
+                </Panel>
+            </div>
         </div>
     );
 }

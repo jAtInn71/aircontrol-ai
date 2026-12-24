@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ACTIONS, call, GESTURES, type Activity } from '../api';
+import { Button, Notice, Panel } from '../ui';
 
 const label = (name: string) => GESTURES[name]?.label ?? ACTIONS[name] ?? name;
 
@@ -30,46 +31,68 @@ export default function ActivityPage() {
         }
     };
 
-    if (error) return <p role="alert" className="text-stop">{error}</p>;
+    if (error) return <Notice tone="error">{error}</Notice>;
     if (!data) return <p className="text-soft">Loading activity</p>;
     if (!data.recent.length)
-        return <p className="text-soft">No activity yet. Start the camera on the Live page and make a gesture.</p>;
+        return (
+            <Panel title="No activity yet">
+                <p className="text-soft text-sm">Start the camera on the Control page and make a gesture.</p>
+            </Panel>
+        );
 
     return (
-        <div className="grid gap-10 md:grid-cols-[16rem_minmax(0,1fr)]">
-            <section>
-                <h2 className="text-xl font-semibold">Most used gestures</h2>
-                <dl className="border-line divide-line mt-3 divide-y border-y tabular-nums">
-                    {!data.gesture_counts.length && <p className="text-soft py-2.5">None yet</p>}
+        <div className="grid items-start gap-5 lg:grid-cols-[18rem_minmax(0,1fr)]">
+            <Panel title="Most used gestures">
+                {!data.gesture_counts.length && <p className="text-soft text-sm">None yet</p>}
+                <dl className="divide-line divide-y text-sm tabular-nums">
                     {data.gesture_counts.map((g) => (
-                        <div key={g.name} className="flex justify-between py-2.5">
+                        <div key={g.name} className="flex justify-between py-2 first:pt-0 last:pb-0">
                             <dt>{label(g.name)}</dt>
-                            <dd>{g.count}</dd>
+                            <dd className="font-medium">{g.count}</dd>
                         </div>
                     ))}
                 </dl>
-            </section>
-            <section>
-                <div className="flex items-center justify-between">
-                    <h2 className="text-xl font-semibold">Latest activity</h2>
-                    <button className="btn text-stop" onClick={clear}>
+            </Panel>
+            <Panel
+                title="Latest activity"
+                note="The 50 most recent entries"
+                actions={
+                    <Button kind="delete" onClick={clear}>
                         Delete all
-                    </button>
-                </div>
-                <ul className="border-line divide-line mt-3 divide-y border-y">
-                    {data.recent.map((r) => (
-                        <li key={r.id} className="flex flex-wrap justify-between gap-x-4 py-2.5">
-                            <span>
-                                {r.kind === 'gesture' ? 'Saw' : 'Did'}: {label(r.name)}
-                                {r.detail && <span className="text-soft"> ({r.detail})</span>}
-                            </span>
-                            <time dateTime={r.at} className="text-soft tabular-nums">
-                                {new Date(r.at).toLocaleString()}
-                            </time>
-                        </li>
-                    ))}
-                </ul>
-            </section>
+                    </Button>
+                }
+            >
+                <table className="w-full text-sm">
+                    <thead className="text-soft text-left">
+                        <tr>
+                            <th className="pb-2 font-normal">Type</th>
+                            <th className="pb-2 font-normal">What</th>
+                            <th className="pb-2 font-normal">Detail</th>
+                            <th className="pb-2 text-right font-normal">Time</th>
+                        </tr>
+                    </thead>
+                    <tbody className="divide-line border-line divide-y border-t">
+                        {data.recent.map((r) => (
+                            <tr key={r.id}>
+                                <td className="text-soft py-2 pr-3">{r.kind === 'gesture' ? 'Gesture' : 'Action'}</td>
+                                <td className="py-2 pr-3 font-medium">{label(r.name)}</td>
+                                <td className="text-soft py-2 pr-3 tabular-nums">{r.detail}</td>
+                                <td className="text-soft py-2 text-right tabular-nums">
+                                    <time dateTime={r.at}>
+                                        {new Date(r.at).toLocaleString(undefined, {
+                                            day: 'numeric',
+                                            month: 'short',
+                                            hour: '2-digit',
+                                            minute: '2-digit',
+                                            second: '2-digit'
+                                        })}
+                                    </time>
+                                </td>
+                            </tr>
+                        ))}
+                    </tbody>
+                </table>
+            </Panel>
         </div>
     );
 }

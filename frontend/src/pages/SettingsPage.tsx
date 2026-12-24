@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { ACTIONS, call, GESTURES, type Settings } from '../api';
+import { ACTIONS, call, GESTURES, LEVEL_ACTIONS, LEVEL_GESTURES, type Settings } from '../api';
+import { Button, Notice, Panel } from '../ui';
 
 export default function SettingsPage() {
     const [form, setForm] = useState<Settings | null>(null);
@@ -17,11 +18,11 @@ export default function SettingsPage() {
         setForm((f) => f && { ...f, ...patch });
     };
 
-    if (!form) return <p className={error ? 'text-stop' : 'text-soft'}>{error || 'Loading settings'}</p>;
+    if (!form) return error ? <Notice tone="error">{error}</Notice> : <p className="text-soft">Loading settings</p>;
 
     return (
         <form
-            className="max-w-xl space-y-8"
+            className="max-w-2xl space-y-5"
             onSubmit={(e) => {
                 e.preventDefault();
                 setError('');
@@ -33,19 +34,21 @@ export default function SettingsPage() {
                     .catch((err: Error) => setError(err.message));
             }}
         >
-            <section>
-                <h2 className="text-xl font-semibold">What each gesture does in Media mode</h2>
-                <div className="border-line divide-line mt-3 divide-y border-y">
+            <Panel title="Media gestures" note="What each gesture does in Media mode">
+                <div className="divide-line border-line divide-y border-t">
                     {Object.entries(GESTURES).map(([key, g]) => (
-                        <label key={key} className="flex items-center justify-between gap-4 py-3">
-                            {g.label}
+                        <label key={key} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3 last:pb-0">
+                            <span className="min-w-0 flex-1 basis-48">
+                                <span className="font-medium">{g.label}</span>
+                                <span className="text-soft block text-sm">{g.how}</span>
+                            </span>
                             <select
-                                className="field"
+                                className="field text-sm"
                                 value={form.mappings[key] ?? 'none'}
                                 onChange={(e) => change({ mappings: { ...form.mappings, [key]: e.target.value } })}
                             >
-                                {['none', 'volume', 'mute_toggle']
-                                    .filter((a) => a !== 'volume' || key === 'pinch')
+                                {['none', 'volume', 'brightness', 'mute_toggle']
+                                    .filter((a) => !LEVEL_ACTIONS.includes(a) || key in LEVEL_GESTURES)
                                     .map((a) => (
                                         <option key={a} value={a}>
                                             {ACTIONS[a]}
@@ -55,29 +58,32 @@ export default function SettingsPage() {
                         </label>
                     ))}
                 </div>
-            </section>
-            <section className="space-y-5">
-                <h2 className="text-xl font-semibold">Recognition</h2>
+            </Panel>
+            <Panel title="Recognition">
                 <label className="block">
-                    <span className="flex justify-between">
+                    <span className="flex justify-between font-medium">
                         Minimum confidence
                         <span className="tabular-nums">{Math.round(form.recognition_threshold * 100)}%</span>
+                    </span>
+                    <span className="text-soft block text-sm">
+                        How sure the app must be that it sees a hand. Lower it if your hand is often missed.
                     </span>
                     <input
                         type="range"
                         min={0.5}
                         max={0.95}
                         step={0.05}
-                        className="accent-accent mt-2 w-full"
+                        className="accent-accent mt-3 w-full"
                         value={form.recognition_threshold}
                         onChange={(e) => change({ recognition_threshold: Number(e.target.value) })}
                     />
-                    <span className="text-soft text-sm">How sure the app must be that it sees a hand. Lower it if your hand is often missed.</span>
                 </label>
-                <label className="flex items-center justify-between gap-4">
+                <label className="border-line mt-4 flex items-center justify-between gap-4 border-t pt-4">
                     <span>
-                        Camera number
-                        <span className="text-soft block text-sm">0 is usually the built-in camera. Restart the camera after changing it.</span>
+                        <span className="font-medium">Camera number</span>
+                        <span className="text-soft block text-sm">
+                            0 is usually the built-in camera. Restart the camera after changing it.
+                        </span>
                     </span>
                     <input
                         type="number"
@@ -89,18 +95,16 @@ export default function SettingsPage() {
                         onChange={(e) => change({ camera_index: Number(e.target.value) })}
                     />
                 </label>
-            </section>
-            <div className="flex items-center gap-4">
-                <button className="btn bg-accent text-white">Save settings</button>
-                <span role="status" className="text-accent">
+            </Panel>
+            <div className="flex flex-wrap items-center gap-4">
+                <Button type="submit" kind="primary">
+                    Save settings
+                </Button>
+                <span role="status" className="text-accent text-sm font-medium">
                     {message}
                 </span>
-                {error && (
-                    <span role="alert" className="text-stop">
-                        {error}
-                    </span>
-                )}
             </div>
+            {error && <Notice tone="error">{error}</Notice>}
         </form>
     );
 }

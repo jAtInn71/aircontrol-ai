@@ -15,14 +15,22 @@ The database keeps running in Docker; stop it with `docker compose stop`. Saved 
 
 ## Modes
 
-- **Media:** pinch changes the volume, a fist mutes or unmutes. You can change this in Settings.
-- **Mouse:** move, click, double-click, drag, right-click and scroll. The Live page shows each gesture.
+- **Media:** pinch changes the volume, two fingers moved up or down change the screen brightness, and a fist held for a moment mutes or unmutes. You can change this in Settings.
+- **Mouse:** move, click, double-click, drag, right-click and scroll. The Control page shows each gesture.
 
 Switching mode always turns computer control off. Gestures change nothing until you press **Turn control on**.
 
+## Words and sentences
+
+Open **Sign** > **Words and sentences**. Choose a word, sign it 5 times and lower your hands after each one.
+Then sign word by word, lowering your hands in between. The words become a simple sentence that can be spoken.
+When the app is unsure it offers its best guesses; your choice is kept as a new example.
+
+It recognises only the words you taught it. It is not a sign language translator.
+
 ## Finger-spelling (ASL letters)
 
-Open **Sign**, start the camera and press **Teach remaining**. The app learns each letter from your own hand.
+Open **Sign** > **Letters**, start the camera and press **Teach remaining**. The app learns each letter from your own hand.
 Then hold a letter still for about a second to add it to the text. Lower your hand to repeat a letter.
 J is the I shape drawn as a hook; Z is drawn as a zigzag.
 **Type into other apps too** needs Accessibility access, like Mouse mode.
