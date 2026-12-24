@@ -35,7 +35,7 @@ Then hold a letter still for about a second to add it to the text. Lower your ha
 J is the I shape drawn as a hook; Z is drawn as a zigzag.
 **Type into other apps too** needs Accessibility access, like Mouse mode.
 
-The pictures come from `frontend/public/sign-chart.jpg`. Check its licence before publishing the app.
+The hand pictures are original drawings in `frontend/src/HandShape.tsx`. They are simplified; check signs with a Deaf signer.
 
 ## Calibration
 

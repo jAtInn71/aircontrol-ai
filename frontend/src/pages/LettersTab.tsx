@@ -1,18 +1,9 @@
-import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { call, speak, useMode, useSignedText, type Live } from '../api';
+import HandShape from '../HandShape';
 import { Button, Camera, Notice, Panel } from '../ui';
 
-// Left, top, width and height of each drawing in public/sign-chart.jpg (612 x 612).
-const CHART: Record<string, [number, number, number, number]> = {
-    A: [23, 43, 63, 80], B: [116, 14, 55, 109], C: [208, 23, 62, 100], D: [295, 13, 58, 110],
-    E: [377, 37, 62, 86], F: [466, 14, 58, 109], G: [531, 17, 59, 106], H: [20, 153, 69, 117],
-    I: [123, 161, 55, 109], J: [213, 164, 75, 106], K: [332, 152, 56, 118], L: [437, 162, 78, 108],
-    M: [540, 185, 51, 73], N: [31, 330, 51, 72], O: [107, 318, 61, 85], P: [174, 325, 83, 77],
-    Q: [276, 325, 70, 77], R: [368, 287, 57, 115], S: [448, 325, 58, 77], T: [533, 320, 57, 82],
-    U: [27, 448, 58, 118], V: [128, 449, 58, 117], W: [230, 448, 57, 118], X: [333, 465, 57, 101],
-    Y: [414, 466, 86, 100], Z: [534, 451, 57, 115]
-};
-const LETTERS = Object.keys(CHART);
+const LETTERS = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'];
 const EXTRA: Record<string, string> = {
     SPACE: 'Any shape you like that is not a letter, for example an open hand with spread fingers.',
     DELETE: 'Another free shape, for example a thumb pointing down.'
@@ -41,32 +32,13 @@ const name = (s: string) => (s === 'SPACE' ? 'Space' : s === 'DELETE' ? 'Delete'
 const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
 
 function Picture({ sign, size }: { sign: string; size: number }) {
-    const at = CHART[sign];
-    if (!at)
+    if (sign in EXTRA)
         return (
             <span className="text-soft grid place-items-center text-2xl" style={{ width: size, height: size }} aria-hidden>
                 {sign === 'SPACE' ? '␣' : '⌫'}
             </span>
         );
-    const [x, y, width, height] = at;
-    const zoom = size / 120;
-    const crop: CSSProperties = {
-        width: width * zoom,
-        height: height * zoom,
-        backgroundImage: 'url(/sign-chart.jpg)',
-        backgroundSize: 612 * zoom,
-        backgroundPosition: `${-x * zoom}px ${-y * zoom}px`
-    };
-    return (
-        <span
-            role="img"
-            aria-label={`Hand shape for ${sign}`}
-            className="grid place-items-center rounded bg-white"
-            style={{ width: size, height: size }}
-        >
-            <span style={crop} />
-        </span>
-    );
+    return <HandShape sign={sign} size={size} />;
 }
 
 export default function LettersTab({ live }: { live: Live | null }) {
